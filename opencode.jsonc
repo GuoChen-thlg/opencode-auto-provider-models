@@ -11,13 +11,6 @@
   "username": "opencode",
   "autoupdate": true,
   "plugins": [
-    {
-      "package": ".",
-      "options": {
-        "timeout": 5000,
-        "enrich": true
-      }
-    }
   ],
   "providers": {}
 }

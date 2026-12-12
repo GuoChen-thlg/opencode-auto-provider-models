@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.1] - 2026-12-12
+
+- fix: 远端返回 `max_input_tokens: null` 等不规范数据时不再生成缺 `context` 的 `limit`（此前会导致 OpenCode `/api/model` 序列化失败、整个模型列表 500）
+- fix: v2 enrich 补齐 limit 时只在 `context` 与 `output` 都齐全后才写入，避免产生含 `undefined` 或键不完整的 limit
+- chore: 移除仓库内 `opencode.jsonc` 的本地调试插件配置
+
 ## [0.5.0] - 2026-11-26
 
 - feat: 支持自定义请求头，三层来源优先级为 插件全局 `headers` < provider 配置 headers（v1 的 `options.headers` / v2 的 `settings.headers`）< `provider` 条目上的 `headers`

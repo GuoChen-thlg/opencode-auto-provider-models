@@ -1067,6 +1067,37 @@ describe("v2 定时刷新模型列表", () => {
     return models
   }
 
+  it("远端缺 max_input_tokens 时不生成缺 context 的 limit（回归：/api/model 500）", async () => {
+    const port = getPort()
+    const baseURL = `http://127.0.0.1:${port}/v1`
+    // 适配上游坏数据：远端只声明输出上限、输入上限为 null 时，曾生成 {output: N} 这种缺 context 的 limit，
+    // 导致 OpenCode /api/model 序列化 500、整个模型列表不可用
+    const { server } = createMutableServer({
+      data: [
+        { id: "only-output", max_input_tokens: null, max_output_tokens: 128000 },
+        { id: "full-limit", max_input_tokens: 200000, max_output_tokens: 64000 },
+      ],
+    })
+    await withServer(server, port)
+
+    const handle = makeV2Ctx(`limit-guard-${port}`, baseURL)
+    const cleanup = await pluginModule.setup(handle.ctx)
+
+    try {
+      await waitFor(() => applyTransforms(handle.transforms).has("full-limit"))
+      const models = applyTransforms(handle.transforms)
+
+      // 缺 context 时不得写入部分 limit，交给 OpenCode 使用默认值
+      assert.equal(models.get("only-output").limit, undefined)
+
+      // 远端完整声明 context 与 output 时正常写入
+      assert.deepEqual(models.get("full-limit").limit, { context: 200000, output: 64000 })
+    } finally {
+      if (typeof cleanup === "function") cleanup()
+      await stopServer(server)
+    }
+  })
+
   it("刷新间隔到期后重新拉取，列表有变化时触发 reload", async () => {
     const port = getPort()
     const baseURL = `http://127.0.0.1:${port}/v1`
