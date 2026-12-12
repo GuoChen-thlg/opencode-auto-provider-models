@@ -87,11 +87,12 @@ function deriveLimit(model) {
     Number(model?.outputTokenLimit) ||
     null
 
-  if (!context && !output) return undefined
-  return {
-    ...(context ? { context } : {}),
-    ...(output ? { output } : {}),
-  }
+  // 适配上游接口不规范数据：部分供应商（如 codebuddy-wm）返回 max_input_tokens: null。
+  // OpenCode 的 Model.Info schema 要求 limit 同时具备 context 与 output，
+  // 缺任何一个键都会让 /api/model 序列化失败（整个模型列表 500）。
+  // 因此任一缺失时不写 limit，交给 OpenCode 使用默认值。
+  if (!context || !output) return undefined
+  return { context, output }
 }
 
 function deriveModalities(model) {
@@ -285,11 +286,17 @@ function applyEnrichmentV2(modelId, patch, enrichCache) {
   }
   if (typeof matched.tool_call === "boolean") result.capabilities.tools = matched.tool_call
   if (matched.limit && typeof matched.limit === "object") {
-    result.limit = {
+    const merged = {
       ...(result.limit || {}),
-      ...(result.limit?.context === undefined ? { context: matched.limit.context } : {}),
-      ...(result.limit?.output === undefined ? { output: matched.limit.output } : {}),
+      ...(result.limit?.context === undefined && matched.limit.context !== undefined
+        ? { context: matched.limit.context }
+        : {}),
+      ...(result.limit?.output === undefined && matched.limit.output !== undefined
+        ? { output: matched.limit.output }
+        : {}),
     }
+    // 只有补齐 context 与 output 后才写入，避免产生缺键或含 undefined 的 limit
+    if (merged.context && merged.output) result.limit = merged
   }
   return result
 }
