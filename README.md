@@ -302,8 +302,15 @@ If the remote endpoint also returns the following fields, the plugin maps them w
 - `output_modalities`
 - `modalities.input`
 - `modalities.output`
-- `context_window`
-- `max_output_tokens`
+- 图片能力布尔开关：`supports_images` / `supportsImages` / `supports_vision` / `supportsVision`（远端未给 `modalities` 数组时使用，`disabled_multimodal` 为 true 时强制纯文本）
+- `context_window` / `contextWindow` / `context_length` / `max_input_tokens` / `maxInputTokens` / `input_token_limit` / `inputTokenLimit` / `max_allowed_size`（按此顺序取第一个有效值）
+- `max_output_tokens` / `maxOutputTokens` / `output_token_limit` / `outputTokenLimit` / `max_tokens`
+
+上下文窗口与输出上限的推导规则：
+
+- 只声明上下文窗口、未声明输出上限时，输出上限补 32000，不丢弃整个 `limit`
+- 输出上限大于上下文窗口时收敛到上下文窗口以内
+- 完全没有上下文窗口信息时不写 `limit`，由 OpenCode 使用默认值
 
 ## Notes
 
