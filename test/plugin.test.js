@@ -1054,6 +1054,65 @@ describe("limit 字段推导", () => {
   })
 })
 
+// ---- 输入模态推导：适配只给布尔开关的上游 ----
+
+describe("输入模态推导", () => {
+  async function syncModels(payload) {
+    const fetchMock = mockFetch(200, payload)
+    globalThis.fetch.mock.mockImplementation(() => fetchMock())
+
+    const result = await plugin(null, { provider: "test" })
+    const config = makeConfig("test")
+    await result.config(config)
+    return config.provider.test.models
+  }
+
+  before(() => mock.method(globalThis, "fetch"))
+  after(() => mock.restoreAll())
+
+  it("识别 WorkBuddy 口径的 supports_images", async () => {
+    // codebuddy-wm 只返回 supports_images 布尔值，不返回 modalities 数组，
+    // 曾因此 19 个支持图片的模型被统一标成纯文本
+    const models = await syncModels({
+      data: [{ id: "cn:deepseek-v4.1-flash", supports_images: true }],
+    })
+
+    assert.deepEqual(models["cn:deepseek-v4.1-flash"].modalities.input, ["text", "image"])
+  })
+
+  it("supports_images 为 false 时维持纯文本", async () => {
+    const models = await syncModels({
+      data: [{ id: "text-only", supports_images: false }],
+    })
+
+    assert.deepEqual(models["text-only"].modalities.input, ["text"])
+  })
+
+  it("识别 supports_vision 别名", async () => {
+    const models = await syncModels({
+      data: [{ id: "vision-model", supports_vision: true }],
+    })
+
+    assert.deepEqual(models["vision-model"].modalities.input, ["text", "image"])
+  })
+
+  it("disabled_multimodal 为 true 时即使 supports_images 也不放行", async () => {
+    const models = await syncModels({
+      data: [{ id: "disabled-vision", supports_images: true, disabled_multimodal: true }],
+    })
+
+    assert.deepEqual(models["disabled-vision"].modalities.input, ["text"])
+  })
+
+  it("远端给了 modalities 数组时以数组为准，忽略布尔开关", async () => {
+    const models = await syncModels({
+      data: [{ id: "explicit-modal", supports_images: true, input_modalities: ["text"] }],
+    })
+
+    assert.deepEqual(models["explicit-modal"].modalities.input, ["text"])
+  })
+})
+
 // ---- provider hook not returned ----
 
 describe("provider hook", () => {

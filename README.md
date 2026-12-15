@@ -302,6 +302,7 @@ If the remote endpoint also returns the following fields, the plugin maps them w
 - `output_modalities`
 - `modalities.input`
 - `modalities.output`
+- 图片能力布尔开关：`supports_images` / `supportsImages` / `supports_vision` / `supportsVision`（远端未给 `modalities` 数组时使用，`disabled_multimodal` 为 true 时强制纯文本）
 - `context_window` / `contextWindow` / `context_length` / `max_input_tokens` / `maxInputTokens` / `input_token_limit` / `inputTokenLimit` / `max_allowed_size`（按此顺序取第一个有效值）
 - `max_output_tokens` / `maxOutputTokens` / `output_token_limit` / `outputTokenLimit` / `max_tokens`
 

@@ -136,10 +136,32 @@ function deriveModalities(model) {
       ? model.modalities.output
       : null
 
-  const input = rawInput?.filter((item) => typeof item === "string" && item.trim()) || DEFAULT_INPUT_MODALITIES
-  const output = rawOutput?.filter((item) => typeof item === "string" && item.trim()) || DEFAULT_OUTPUT_MODALITIES
+  const inputList = rawInput?.filter((item) => typeof item === "string" && item.trim()) || []
+  const outputList = rawOutput?.filter((item) => typeof item === "string" && item.trim()) || []
+
+  const input = inputList.length ? inputList : deriveInputFromImageFlags(model)
+  const output = outputList.length ? outputList : DEFAULT_OUTPUT_MODALITIES
 
   return { input, output }
+}
+
+/**
+ * 部分上游（如 WorkBuddy/workbuddy2api）不返回 modalities 数组，只给布尔开关。
+ * 这类布尔开关无法表达更细的语义，因此只做保守推断：
+ * 任一图片开关明确为 true、且没有被 disabled_multimodal 明确关闭时，才追加 image。
+ */
+function deriveInputFromImageFlags(model) {
+  if (!model || typeof model !== "object") return DEFAULT_INPUT_MODALITIES
+
+  // 上游显式声明多模态被禁用时，即使 supports_images 为 true 也不能放行
+  if (model.disabled_multimodal === true || model.disabledMultimodal === true) {
+    return DEFAULT_INPUT_MODALITIES
+  }
+
+  const flags = [model.supports_images, model.supportsImages, model.supports_vision, model.supportsVision]
+  const hasImage = flags.some((flag) => flag === true)
+
+  return hasImage ? ["text", "image"] : DEFAULT_INPUT_MODALITIES
 }
 
 function toDisplayName(modelId, remoteModel) {
