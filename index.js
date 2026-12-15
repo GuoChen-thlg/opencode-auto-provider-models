@@ -27,6 +27,8 @@ const DEFAULT_INPUT_MODALITIES = ["text"]
 const DEFAULT_OUTPUT_MODALITIES = ["text"]
 const DEFAULT_TIMEOUT = 1000
 const DEFAULT_STARTUP_TIMEOUT = 3000
+// 上游只声明上下文窗口、不声明输出上限时使用的兜底值（与 OpenCode Model.Info 默认 output 一致）
+const DEFAULT_OUTPUT_TOKENS = 32000
 // 默认每小时（3600000ms）定时刷新一次模型列表；显式配置为 0 或非法值时关闭
 const DEFAULT_REFRESH_INTERVAL = 3600000
 
@@ -70,29 +72,55 @@ function looksLikeReasoningModel(modelId) {
   return /(reason|thinking|o1|o3|o4|r1|r\d|deepseek|glm-5|minimax-m2\.5)/i.test(modelId)
 }
 
+// 上下文窗口字段候选，按优先级从高到低排列。
+// 不同上游口径不同：OpenAI 兼容系用 context_window，Trae/astudio 用 max_input_tokens，
+// WorkBuddy（workbuddy2api）用 context_length，部分网关用 input_token_limit。
+// max_allowed_size 语义是"单次请求允许的最大体积"，通常大于真实上下文窗口，只作为最后兜底。
+const CONTEXT_FIELDS = [
+  "context_length",
+  "context_window",
+  "contextWindow",
+  "max_input_tokens",
+  "maxInputTokens",
+  "input_token_limit",
+  "inputTokenLimit",
+  "max_allowed_size",
+]
+
+// 输出上限字段候选，按优先级从高到低排列
+const OUTPUT_FIELDS = [
+  "max_output_tokens",
+  "maxOutputTokens",
+  "output_token_limit",
+  "outputTokenLimit",
+  "max_tokens",
+]
+
+/**
+ * 按候选字段顺序取第一个有效正数。
+ * Number(null) 和 Number("") 都是 0，Number(undefined) 是 NaN，因此只接受 > 0 的有限值。
+ */
+function pickPositiveNumber(source, fields) {
+  for (const field of fields) {
+    const value = Number(source?.[field])
+    if (Number.isFinite(value) && value > 0) return value
+  }
+  return null
+}
+
 function deriveLimit(model) {
-  const context =
-    Number(model?.context_window) ||
-    Number(model?.contextWindow) ||
-    Number(model?.input_token_limit) ||
-    Number(model?.inputTokenLimit) ||
-    Number(model?.max_input_tokens) ||
-    Number(model?.maxInputTokens) ||
-    null
+  const context = pickPositiveNumber(model, CONTEXT_FIELDS)
+  const output = pickPositiveNumber(model, OUTPUT_FIELDS)
 
-  const output =
-    Number(model?.max_output_tokens) ||
-    Number(model?.maxOutputTokens) ||
-    Number(model?.output_token_limit) ||
-    Number(model?.outputTokenLimit) ||
-    null
+  // 没有任何上下文信息时不写 limit，交给 OpenCode 使用默认值
+  if (!context) return undefined
 
-  // 适配上游接口不规范数据：部分供应商（如 codebuddy-wm）返回 max_input_tokens: null。
-  // OpenCode 的 Model.Info schema 要求 limit 同时具备 context 与 output，
-  // 缺任何一个键都会让 /api/model 序列化失败（整个模型列表 500）。
-  // 因此任一缺失时不写 limit，交给 OpenCode 使用默认值。
-  if (!context || !output) return undefined
-  return { context, output }
+  // 上游只给上下文窗口、不给输出上限时补默认值。
+  // 不能因为缺 output 就整体丢弃 limit，否则上下文会被压到 OpenCode 默认的 200000。
+  // 同时把 output 收敛到 context 以内，避免出现 output 大于 context 的非法组合。
+  const effectiveOutput = Math.min(output || DEFAULT_OUTPUT_TOKENS, context)
+
+  return { context, output: effectiveOutput }
 }
 
 function deriveModalities(model) {

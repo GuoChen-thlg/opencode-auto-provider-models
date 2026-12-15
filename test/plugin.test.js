@@ -974,6 +974,86 @@ describe("integration with real HTTP servers", () => {
   })
 })
 
+// ---- limit 字段推导：适配不同上游的字段口径 ----
+
+describe("limit 字段推导", () => {
+  // 用自定义 payload 跑一遍 v1 同步，返回注入后的模型表
+  async function syncModels(payload) {
+    const fetchMock = mockFetch(200, payload)
+    globalThis.fetch.mock.mockImplementation(() => fetchMock())
+
+    const result = await plugin(null, { provider: "test" })
+    const config = makeConfig("test")
+    await result.config(config)
+    return config.provider.test.models
+  }
+
+  before(() => mock.method(globalThis, "fetch"))
+  after(() => mock.restoreAll())
+
+  it("识别 WorkBuddy 口径的 context_length", async () => {
+    // codebuddy-wm 上游只返回 context_length / max_output_tokens，
+    // 曾因字段名不在识别列表内，21 个模型全部被压到 OpenCode 默认的 200000
+    const models = await syncModels({
+      data: [{ id: "cn:deepseek-v4.1-flash", context_length: 1000000, max_output_tokens: 393216 }],
+    })
+
+    assert.deepEqual(models["cn:deepseek-v4.1-flash"].limit, { context: 1000000, output: 393216 })
+  })
+
+  it("context_length 优先于 max_allowed_size", async () => {
+    const models = await syncModels({
+      data: [{ id: "cn:hy4flash", context_length: 960000, max_allowed_size: 1000000, max_output_tokens: 64000 }],
+    })
+
+    // max_allowed_size 是单次请求体积上限，通常大于真实窗口，不能覆盖 context_length
+    assert.equal(models["cn:hy4flash"].limit.context, 960000)
+  })
+
+  it("缺少 context_length 时回退到 max_allowed_size", async () => {
+    const models = await syncModels({
+      data: [{ id: "gateway-model", max_allowed_size: 512000, max_output_tokens: 16384 }],
+    })
+
+    assert.deepEqual(models["gateway-model"].limit, { context: 512000, output: 16384 })
+  })
+
+  it("只声明上下文窗口时补默认输出上限，不丢弃 limit", async () => {
+    // 上游 max_output_tokens 为 null 时，旧实现整体丢弃 limit，
+    // 导致 1000000 的窗口被压成 OpenCode 默认的 200000
+    const models = await syncModels({
+      data: [{ id: "cn:wb-lite", context_length: 1000000, max_output_tokens: null }],
+    })
+
+    assert.deepEqual(models["cn:wb-lite"].limit, { context: 1000000, output: 32000 })
+  })
+
+  it("output 大于 context 时收敛到 context 以内", async () => {
+    // 上游出现过 max_output_tokens(1048576) 大于 context_length(1000000) 的脏数据
+    const models = await syncModels({
+      data: [{ id: "cn:kimi-k3-1", context_length: 1000000, max_output_tokens: 1048576 }],
+    })
+
+    assert.deepEqual(models["cn:kimi-k3-1"].limit, { context: 1000000, output: 1000000 })
+  })
+
+  it("完全没有上下文信息时不写 limit", async () => {
+    const models = await syncModels({
+      data: [{ id: "no-limit-info", max_output_tokens: 128000 }],
+    })
+
+    assert.equal(models["no-limit-info"].limit, undefined)
+  })
+
+  it("保留既有 OpenAI 兼容口径 context_window", async () => {
+    const models = await syncModels({
+      data: [{ id: "gpt-4o-mini", context_window: 128000, max_output_tokens: 16384 }],
+    })
+
+    assert.deepEqual(models["gpt-4o-mini"].limit, { context: 128000, output: 16384 })
+  })
+})
+
 // ---- provider hook not returned ----
 
 describe("provider hook", () => {

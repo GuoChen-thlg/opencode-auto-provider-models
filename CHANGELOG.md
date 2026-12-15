@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+- fix: 上下文窗口识别新增 `context_length`（WorkBuddy/workbuddy2api 口径）与 `max_allowed_size` 兜底，此前这类上游的全部模型因字段名不匹配被压到 OpenCode 默认的 `context: 200000`
+- fix: 只声明上下文窗口、未声明输出上限时补默认输出 32000，不再整体丢弃 `limit` 而退回默认上下文
+- fix: 输出上限大于上下文窗口时收敛到上下文窗口以内，避免出现 `output > context` 的非法组合
+- refactor: 上下文窗口与输出上限改为候选字段表 `CONTEXT_FIELDS` / `OUTPUT_FIELDS` 统一取值
+
 ## [0.5.1] - 2026-12-12
 
 - fix: 远端返回 `max_input_tokens: null` 等不规范数据时不再生成缺 `context` 的 `limit`（此前会导致 OpenCode `/api/model` 序列化失败、整个模型列表 500）
