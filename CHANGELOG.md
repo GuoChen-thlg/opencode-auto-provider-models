@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.5.2] - 2026-12-15
 
 - fix: 输入模态识别新增图片能力布尔开关 `supports_images` / `supportsImages` / `supports_vision` / `supportsVision`，此前只给布尔开关、不返回 `modalities` 数组的上游（如 WorkBuddy/workbuddy2api）全部模型被误标为纯文本
 - fix: `disabled_multimodal` 为 true 时强制纯文本，避免放行上游明确禁用的多模态能力
